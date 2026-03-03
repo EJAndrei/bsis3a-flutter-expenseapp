@@ -1,0 +1,19 @@
+name: expense_app
+description: A Flutter expense tracker training app.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+  flutter: '>=3.10.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:          # ← ADD THIS
+  flutter_test:            # ← ADD THIS
+    sdk: flutter           # ← ADD THIS
+
+flutter:
+  uses-material-design: true
