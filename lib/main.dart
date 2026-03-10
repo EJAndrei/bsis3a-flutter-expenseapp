@@ -1,7 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 void main() {
-  runApp(const ExpenseApp());
+  runApp(
+    ChangeNotifierProvider(
+      create: (_) => ExpensesProvider(),
+      child: const ExpenseApp(),
+    ),
+  );
 }
 
 class ExpenseApp extends StatelessWidget {
@@ -21,24 +27,19 @@ class ExpenseApp extends StatelessWidget {
   }
 }
 
-// ─── Model ────────────────────────────────────────────────────────────────────
-
 class Expense {
   final String id;
   String title;
   double amount;
-  Expense({required this.id, required this.title, required this.amount});
+
+  Expense({
+    required this.id,
+    required this.title,
+    required this.amount,
+  });
 }
 
-// ─── Screen 1: Expense List ───────────────────────────────────────────────────
-
-class ExpenseListScreen extends StatefulWidget {
-  const ExpenseListScreen({super.key});
-  @override
-  State<ExpenseListScreen> createState() => _ExpenseListScreenState();
-}
-
-class _ExpenseListScreenState extends State<ExpenseListScreen> {
+class ExpensesProvider extends ChangeNotifier {
   final List<Expense> _expenses = [
     Expense(id: '1', title: 'Palengke (Groceries)', amount: 850.00),
     Expense(id: '2', title: 'Meralco Bill', amount: 2400.00),
@@ -46,43 +47,63 @@ class _ExpenseListScreenState extends State<ExpenseListScreen> {
     Expense(id: '4', title: 'Jollibee', amount: 320.00),
   ];
 
-  double get _total => _expenses.fold(0, (sum, e) => sum + e.amount);
+  List<Expense> get expenses => _expenses;
 
-  Future<void> _openAddScreen() async {
+  double get total => _expenses.fold(0, (sum, e) => sum + e.amount);
+
+  void addExpense(Expense expense) {
+    _expenses.add(expense);
+    notifyListeners();
+  }
+
+  void updateExpense(int index, Expense expense) {
+    _expenses[index] = expense;
+    notifyListeners();
+  }
+
+  void deleteExpense(int index) {
+    _expenses.removeAt(index);
+    notifyListeners();
+  }
+}
+
+class ExpenseListScreen extends StatelessWidget {
+  const ExpenseListScreen({super.key});
+
+  Future<void> _openAddScreen(BuildContext context) async {
     final result = await Navigator.push<Expense>(
       context,
       MaterialPageRoute(builder: (_) => const AddEditExpenseScreen()),
     );
-    if (result != null) setState(() => _expenses.add(result));
+
+    if (result != null) {
+      Provider.of<ExpensesProvider>(context, listen: false).addExpense(result);
+    }
   }
 
-  Future<void> _openEditScreen(int index) async {
+  Future<void> _openEditScreen(
+      BuildContext context, int index, Expense existing) async {
     final result = await Navigator.push<Expense>(
       context,
       MaterialPageRoute(
-        builder: (_) => AddEditExpenseScreen(existing: _expenses[index]),
+        builder: (_) => AddEditExpenseScreen(existing: existing),
       ),
     );
-    if (result != null) setState(() => _expenses[index] = result);
+
+    if (result != null) {
+      Provider.of<ExpensesProvider>(context, listen: false)
+          .updateExpense(index, result);
+    }
   }
 
-  void _deleteExpense(int index) {
-    final removed = _expenses[index];
-    setState(() => _expenses.removeAt(index));
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('"${removed.title}" deleted'),
-        action: SnackBarAction(
-          label: 'Undo',
-          onPressed: () => setState(() => _expenses.insert(index, removed)),
-        ),
-      ),
-    );
+  void _deleteExpense(BuildContext context, int index) {
+    Provider.of<ExpensesProvider>(context, listen: false).deleteExpense(index);
   }
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+
     return Scaffold(
       backgroundColor: colorScheme.surface,
       appBar: AppBar(
@@ -91,69 +112,60 @@ class _ExpenseListScreenState extends State<ExpenseListScreen> {
         title: const Text('Expense Tracker'),
         centerTitle: true,
       ),
-      body: Column(
-        children: [
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 24),
-            decoration: BoxDecoration(color: colorScheme.primaryContainer),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Total Expenses',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: colorScheme.onPrimaryContainer.withOpacity(0.7),
-                    letterSpacing: 0.5,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '₱${_total.toStringAsFixed(2)}',
-                  style: TextStyle(
-                    fontSize: 32,
-                    fontWeight: FontWeight.bold,
-                    color: colorScheme.onPrimaryContainer,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: _expenses.isEmpty
-                ? Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.receipt_long_outlined,
-                            size: 64,
-                            color: colorScheme.outline.withOpacity(0.4)),
-                        const SizedBox(height: 12),
-                        Text(
-                          'No expenses yet.\nTap + to add one.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: colorScheme.outline),
-                        ),
-                      ],
+      body: Consumer<ExpensesProvider>(
+        builder: (context, provider, child) {
+          final expenses = provider.expenses;
+
+          return Column(
+            children: [
+              Container(
+                width: double.infinity,
+                padding:
+                    const EdgeInsets.symmetric(vertical: 20, horizontal: 24),
+                decoration: BoxDecoration(color: colorScheme.primaryContainer),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Total Expenses',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: colorScheme.onPrimaryContainer.withOpacity(0.7),
+                      ),
                     ),
-                  )
-                : ListView.separated(
-                    padding: const EdgeInsets.symmetric(
-                        vertical: 12, horizontal: 16),
-                    itemCount: _expenses.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 8),
-                    itemBuilder: (context, index) => _ExpenseTile(
-                      expense: _expenses[index],
-                      onTap: () => _openEditScreen(index),
-                      onDelete: () => _deleteExpense(index),
+                    const SizedBox(height: 4),
+                    Text(
+                      '₱${provider.total.toStringAsFixed(2)}',
+                      style: TextStyle(
+                        fontSize: 32,
+                        fontWeight: FontWeight.bold,
+                        color: colorScheme.onPrimaryContainer,
+                      ),
                     ),
-                  ),
-          ),
-        ],
+                  ],
+                ),
+              ),
+              Expanded(
+                child: expenses.isEmpty
+                    ? const Center(child: Text("No expenses yet"))
+                    : ListView.builder(
+                        itemCount: expenses.length,
+                        itemBuilder: (context, index) {
+                          return _ExpenseTile(
+                            expense: expenses[index],
+                            onTap: () => _openEditScreen(
+                                context, index, expenses[index]),
+                            onDelete: () => _deleteExpense(context, index),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          );
+        },
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: _openAddScreen,
+        onPressed: () => _openAddScreen(context),
         icon: const Icon(Icons.add),
         label: const Text('Add Expense'),
       ),
@@ -161,12 +173,11 @@ class _ExpenseListScreenState extends State<ExpenseListScreen> {
   }
 }
 
-// ─── Expense Tile ─────────────────────────────────────────────────────────────
-
 class _ExpenseTile extends StatelessWidget {
   final Expense expense;
   final VoidCallback onTap;
   final VoidCallback onDelete;
+
   const _ExpenseTile({
     required this.expense,
     required this.onTap,
@@ -176,217 +187,107 @@ class _ExpenseTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+
     return Card(
-      elevation: 0,
-      color: colorScheme.surfaceContainerHighest,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: InkWell(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      child: ListTile(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: colorScheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(Icons.receipt_outlined,
-                    color: colorScheme.primary, size: 22),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(expense.title,
-                        style: const TextStyle(
-                            fontWeight: FontWeight.w600, fontSize: 15)),
-                    const SizedBox(height: 2),
-                    Text('Tap to edit',
-                        style: TextStyle(
-                            fontSize: 12,
-                            color: colorScheme.outline.withOpacity(0.7))),
-                  ],
-                ),
-              ),
-              Text(
-                '₱${expense.amount.toStringAsFixed(2)}',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
-                  color: colorScheme.primary,
-                ),
-              ),
-              const SizedBox(width: 8),
-              IconButton(
-                icon: Icon(Icons.delete_outline,
-                    color: colorScheme.error, size: 20),
-                onPressed: onDelete,
-                tooltip: 'Delete',
-                visualDensity: VisualDensity.compact,
-              ),
-            ],
-          ),
+        leading: Icon(Icons.receipt, color: colorScheme.primary),
+        title: Text(expense.title),
+        subtitle: const Text("Tap to edit"),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '₱${expense.amount.toStringAsFixed(2)}',
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            IconButton(
+              icon: const Icon(Icons.delete),
+              onPressed: onDelete,
+            )
+          ],
         ),
       ),
     );
   }
 }
 
-// ─── Screen 2: Add / Edit Expense ─────────────────────────────────────────────
-
 class AddEditExpenseScreen extends StatefulWidget {
   final Expense? existing;
+
   const AddEditExpenseScreen({super.key, this.existing});
+
   @override
   State<AddEditExpenseScreen> createState() => _AddEditExpenseScreenState();
 }
 
 class _AddEditExpenseScreenState extends State<AddEditExpenseScreen> {
   final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _titleController;
-  late final TextEditingController _amountController;
+
+  late TextEditingController _titleController;
+  late TextEditingController _amountController;
 
   bool get _isEditing => widget.existing != null;
 
   @override
   void initState() {
     super.initState();
+
     _titleController =
         TextEditingController(text: widget.existing?.title ?? '');
-    _amountController = TextEditingController(
-      text: widget.existing != null
-          ? widget.existing!.amount.toStringAsFixed(2)
-          : '',
-    );
-  }
 
-  @override
-  void dispose() {
-    _titleController.dispose();
-    _amountController.dispose();
-    super.dispose();
+    _amountController = TextEditingController(
+      text: widget.existing?.amount.toString() ?? '',
+    );
   }
 
   void _save() {
     if (!_formKey.currentState!.validate()) return;
+
     final expense = Expense(
       id: widget.existing?.id ??
           DateTime.now().millisecondsSinceEpoch.toString(),
-      title: _titleController.text.trim(),
-      amount: double.parse(_amountController.text.trim()),
+      title: _titleController.text,
+      amount: double.parse(_amountController.text),
     );
+
     Navigator.pop(context, expense);
   }
-
-  void _cancel() => Navigator.pop(context, null);
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+
     return Scaffold(
       appBar: AppBar(
+        title: Text(_isEditing ? "Edit Expense" : "Add Expense"),
         backgroundColor: colorScheme.primary,
         foregroundColor: colorScheme.onPrimary,
-        title: Text(_isEditing ? 'Edit Expense' : 'Add Expense'),
-        centerTitle: true,
-        automaticallyImplyLeading: false,
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
+      body: Padding(
+        padding: const EdgeInsets.all(20),
         child: Form(
           key: _formKey,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Icon(
-                _isEditing ? Icons.edit_note : Icons.add_circle_outline,
-                size: 56,
-                color: colorScheme.primary,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                _isEditing ? 'Update your expense' : 'Enter expense details',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: colorScheme.outline, fontSize: 14),
-              ),
-              const SizedBox(height: 32),
               TextFormField(
                 controller: _titleController,
-                decoration: InputDecoration(
-                  labelText: 'Title',
-                  hintText: 'e.g. Palengke',
-                  prefixIcon: const Icon(Icons.label_outline),
-                  border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12)),
-                  filled: true,
-                  fillColor: colorScheme.surfaceContainerHighest,
-                ),
-                textCapitalization: TextCapitalization.sentences,
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Title cannot be empty';
-                  }
-                  return null;
-                },
+                decoration: const InputDecoration(labelText: "Title"),
+                validator: (value) => value!.isEmpty ? "Enter a title" : null,
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 16),
               TextFormField(
                 controller: _amountController,
-                decoration: InputDecoration(
-                  labelText: 'Amount',
-                  hintText: 'e.g. 850.00',
-                  prefixIcon: const Padding(
-                    padding: EdgeInsets.only(left: 14, right: 8),
-                    child: Text('₱',
-                        style: TextStyle(
-                            fontSize: 18, fontWeight: FontWeight.bold)),
-                  ),
-                  prefixIconConstraints:
-                      const BoxConstraints(minWidth: 0, minHeight: 0),
-                  border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12)),
-                  filled: true,
-                  fillColor: colorScheme.surfaceContainerHighest,
-                ),
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Amount cannot be empty';
-                  }
-                  final parsed = double.tryParse(value.trim());
-                  if (parsed == null) return 'Please enter a valid number';
-                  if (parsed <= 0) return 'Amount must be greater than 0';
-                  return null;
-                },
+                decoration: const InputDecoration(labelText: "Amount"),
+                keyboardType: TextInputType.number,
+                validator: (value) => value!.isEmpty ? "Enter amount" : null,
               ),
-              const SizedBox(height: 36),
-              FilledButton.icon(
+              const SizedBox(height: 30),
+              ElevatedButton(
                 onPressed: _save,
-                icon: const Icon(Icons.check),
-                label: Text(_isEditing ? 'Update Expense' : 'Save Expense'),
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12)),
-                ),
-              ),
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                onPressed: _cancel,
-                icon: const Icon(Icons.close),
-                label: const Text('Cancel'),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12)),
-                ),
-              ),
+                child: Text(_isEditing ? "Update Expense" : "Save Expense"),
+              )
             ],
           ),
         ),

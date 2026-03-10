@@ -10,10 +10,11 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  provider: ^6.1.2   # State management for shared state
 
-dev_dependencies:          # ← ADD THIS
-  flutter_test:            # ← ADD THIS
-    sdk: flutter           # ← ADD THIS
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
 
 flutter:
   uses-material-design: true
